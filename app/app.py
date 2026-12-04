@@ -5,9 +5,18 @@ Run with: python -m flask --app app run --debug
 from flask import Flask, abort, jsonify, redirect, render_template, request, url_for
 
 import data
+import db
 import lab_content
 
 app = Flask(__name__)
+app.teardown_appcontext(db.close_db)   # close the database connection after each request
+
+
+@app.cli.command("init-db")
+def init_db_command():
+    """Create any missing tables. Run from the app folder: python -m flask --app app init-db"""
+    db.init_db()
+    print("Database ready.")
 
 
 @app.context_processor
