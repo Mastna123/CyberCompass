@@ -7,16 +7,18 @@ from flask import Flask, abort, jsonify, redirect, render_template, request, url
 import data
 import db
 import lab_content
+import click
 
 app = Flask(__name__)
 app.teardown_appcontext(db.close_db)   # close the database connection after each request
 
 
 @app.cli.command("init-db")
-def init_db_command():
+@click.option("--reset", is_flag=True, help="DEV ONLY: delete everything and load the demo data.")
+def init_db_command(reset):
     """Create any missing tables. Run from the app folder: python -m flask --app app init-db"""
-    db.init_db()
-    print("Database ready.")
+    db.init_db(reset=reset)
+    print("Database reset with demo data." if reset else "Database ready.")
 
 
 @app.context_processor

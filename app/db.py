@@ -30,3 +30,5 @@ def init_db(reset=False):
     if reset:
         connection.executescript((SCHEMA_DIR / "reset.sql").read_text())
     connection.executescript((SCHEMA_DIR / "schema.sql").read_text())
+    if reset:
+        connection.executescript((SCHEMA_DIR / "seed.sql").read_text())
