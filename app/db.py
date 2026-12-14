@@ -2,7 +2,7 @@
 import sqlite3
 from pathlib import Path
 
-from flask import g
+from flask import current_app, g
 
 DB_PATH = Path(__file__).parent.parent / "db" / "cybercompass.db"
 SCHEMA_DIR = Path(__file__).parent
@@ -11,7 +11,7 @@ SCHEMA_DIR = Path(__file__).parent
 def get_db():
     """One connection per request, with foreign keys turned on."""
     if "db" not in g:
-        g.db = sqlite3.connect(DB_PATH)
+        g.db = sqlite3.connect(current_app.config["DATABASE"])
         g.db.row_factory = sqlite3.Row             # rows act like dicts: row["title"]
         g.db.execute("PRAGMA foreign_keys = ON")   # SQLite turns this off for every new connection
     return g.db

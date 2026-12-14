@@ -8,17 +8,35 @@ import copy
 import os
 import sys
 import unittest
+import tempfile
 
 # app/ isn't a package, so put it on the path the same way Flask does when run from app/
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
 
 from app import app  # noqa: E402
 import data  # noqa: E402
+import db  # noqa: E402
 import lab_content  # noqa: E402
 
 
-class LabPagesTest(unittest.TestCase):
+class DatabaseTest(unittest.TestCase):
+    """Gives every test a fresh copy of the demo database, so tests never touch your real one."""
+
     def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        app.config["DATABASE"] = os.path.join(self.tmp.name, "test.db")
+        self.ctx = app.app_context()
+        self.ctx.push()
+        db.init_db(reset=True)  # reset the database and load the seed (one db call)
+
+    def tearDown(self):
+        self.ctx.pop()
+        self.tmp.cleanup()
+
+
+class LabPagesTest(DatabaseTest):
+    def setUp(self):
+        super().setUp()
         self.client = app.test_client()
 
     def test_home_loads(self):
@@ -65,7 +83,7 @@ class LabPagesTest(unittest.TestCase):
         self.assertEqual(self.client.get("/labs/9999/play").status_code, 404)
 
 
-class LabContentTest(unittest.TestCase):
+class LabContentTest(DatabaseTest):
     def test_content_ids_match_labs(self):
         """Every content block belongs to a real lab, so none is silently ignored."""
         lab_ids = {lab["id"] for lab in data.LABS}
@@ -93,7 +111,7 @@ class LabContentTest(unittest.TestCase):
         self.assertEqual(data.ROLE_GROUPS, ["Leadership", "Management", "Office staff", "Frontline staff"])
 
 
-class RolesTest(unittest.TestCase):
+class RolesTest(DatabaseTest):
     def test_current_user_has_valid_role_and_group(self):
         self.assertIn(data.CURRENT_USER["role"], data.PERMISSION_ROLES)
         self.assertIn(data.CURRENT_USER["role_group"], data.ROLE_GROUPS)
@@ -116,10 +134,11 @@ class RolesTest(unittest.TestCase):
         self.assertNotIn("–", text)
 
 
-class CleanStateTest(unittest.TestCase):
+class CleanStateTest(DatabaseTest):
     """Starts each test with no saved progress or tries, and puts the demo data back after."""
 
     def setUp(self):
+        super().setUp()                    # fresh database first
         self.client = app.test_client()
         self.saved_progress = dict(data.PROGRESS)
         self.saved_attempts = list(data.ATTEMPTS)
@@ -131,6 +150,7 @@ class CleanStateTest(unittest.TestCase):
         data.PROGRESS.clear()
         data.PROGRESS.update(self.saved_progress)
         data.ATTEMPTS[:] = self.saved_attempts
+        super().tearDown()                 # close and delete the test database last
 
 
 class ResumeTest(CleanStateTest):
@@ -316,8 +336,9 @@ class FeedbackTest(CleanStateTest):
         self.assertEqual(page.count('class="cc-step done"'), 0)
         self.assertIn("Start lab", page)
         
-class AttemptApiTest(unittest.TestCase):
+class AttemptApiTest(DatabaseTest):
     def setUp(self):
+        super().setUp()                    # fresh database first
         self.client = app.test_client()
 
     def post(self, lab_id, body):

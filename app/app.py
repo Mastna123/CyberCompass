@@ -10,6 +10,7 @@ import lab_content
 import click
 
 app = Flask(__name__)
+app.config["DATABASE"] = db.DB_PATH   # tests point this at a temporary file
 app.teardown_appcontext(db.close_db)   # close the database connection after each request
 
 
