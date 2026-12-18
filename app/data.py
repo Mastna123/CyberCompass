@@ -34,16 +34,7 @@ PERMISSION_ROLES = {"learner": "Learner", "admin": "Learning administrator"}
 ROLE_GROUPS = ["Leadership", "Management", "Office staff", "Frontline staff"]
 
 # TODO(Isabella): comes from the logged-in user once accounts are built
-CURRENT_USER = {
-    "id": 1,
-    "first_name": "Alex",
-    "initials": "AL",
-    "role": "learner",
-    "role_group": "Office staff",
-    "org": "Riverside Accounting",
-    "streak_weeks": 3,
-    "xp": 1240,
-}
+CURRENT_USER_ID = 1
 
 # TODO(Justin): badge names and what earns each one
 # TODO(Isabella): track earned badges per user once the database is set up
@@ -65,13 +56,22 @@ def is_admin(user):
 
 def get_tracks():
     """All five tracks, in theme order (track 1 first)."""
-    rows = db.get_db().execute("SELECT id, name, icon, n FROM tracks ORDER BY n").fetchall()
-    return [dict(row) for row in rows]
+    row = db.get_db().execute("SELECT id, name, icon, n FROM tracks ORDER BY n").fetchall()
+    return [dict(row) for row in row]
 
 
 def get_track(track_id):
     """One track by id, or None if it doesn't exist."""
     row = db.get_db().execute("SELECT id, name, icon, n FROM tracks WHERE id = ?", (track_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def get_current_user():
+    """The logged-in user (the demo user until login exists), or None."""
+    row = db.get_db().execute(
+        "SELECT id, first_name, initials, role, role_group, org, xp, streak_weeks FROM users WHERE id = ?",
+        (CURRENT_USER_ID,),
+    ).fetchone()
     return dict(row) if row else None
 
 
@@ -92,14 +92,14 @@ def get_lab(lab_id):
 
 def track_progress():
     """For each track: how many labs are done, the total, and the percent done."""
-    rows = []
+    row = []
     for track in get_tracks():
         track_labs = [lab for lab in LABS if lab["track"] == track["id"]]
         done = len([lab for lab in track_labs if lab["status"] == "done"])
         total = len(track_labs)
         percent = round(done / total * 100) if total else 0
-        rows.append({**track, "done": done, "total": total, "percent": percent})
-    return rows
+        row.append({**track, "done": done, "total": total, "percent": percent})
+    return row
 
 
 def choices_for_try(lab, try_number):
@@ -113,7 +113,7 @@ def shuffled_retry_choices(lab):
     """Try 2's choices in a new order, re-lettered A, B, C... so the letter from try 1 means nothing.
 
     The safe choice always moves to a different spot than it had in try 1.
-    Each choice keeps its real "key" (what the browser sends back) and gets a "letter" (what it shows).
+    Each choice keeps its real "key" (what the brower sends back) and gets a "letter" (what it shows).
     """
     original = choices_for_try(lab, 2)
     first_try_safe_spot = next((i for i, c in enumerate(lab["choices"]) if c["safe"]), None)
@@ -150,7 +150,7 @@ ATTEMPTS = []
 def first_try(lab_id):
     """The current user's latest first try on this lab, or None if there isn't one yet."""
     for record in reversed(ATTEMPTS):
-        if record["lab_id"] == lab_id and record["user_id"] == CURRENT_USER["id"] and record["try_number"] == 1:
+        if record["lab_id"] == lab_id and record["user_id"] == CURRENT_USER_ID and record["try_number"] == 1:
             return record
     return None
 
@@ -173,7 +173,7 @@ def safe_choice_label(lab, try_number):
 def first_try_safe(lab_id):
     """Was the learner's latest first try on this lab safe? None if there's no first try yet."""
     for record in reversed(ATTEMPTS):
-        if record["lab_id"] == lab_id and record["user_id"] == CURRENT_USER["id"] and record["try_number"] == 1:
+        if record["lab_id"] == lab_id and record["user_id"] == CURRENT_USER_ID and record["try_number"] == 1:
             return record["safe"]
     return None
 
@@ -191,7 +191,7 @@ PROGRESS = {(1, 1): {"stage": "decide", "updated_at": None}}
 
 def get_progress_stage(lab_id):
     """The stage the current user should land on in this lab ("learn" if they haven't started)."""
-    saved = PROGRESS.get((CURRENT_USER["id"], lab_id))
+    saved = PROGRESS.get((CURRENT_USER_ID, lab_id))
     if saved is None:
         return "learn"
     # "What happened" needs the first try. If it's gone (server restarted), go back to the question.
@@ -202,12 +202,12 @@ def get_progress_stage(lab_id):
 
 def has_progress(lab_id):
     """True if the current user started this lab and hasn't finished it."""
-    return (CURRENT_USER["id"], lab_id) in PROGRESS
+    return (CURRENT_USER_ID, lab_id) in PROGRESS
 
 
 def resume_lab_id():
     """The lab the current user worked on most recently and hasn't finished, or None."""
-    mine = [(lab_id, saved) for (user_id, lab_id), saved in PROGRESS.items() if user_id == CURRENT_USER["id"]]
+    mine = [(lab_id, saved) for (user_id, lab_id), saved in PROGRESS.items() if user_id == CURRENT_USER_ID]
     if not mine:
         return None
     # updated_at is an ISO date string, so text order is time order. The demo seed has None, so it sorts first.
@@ -216,7 +216,7 @@ def resume_lab_id():
 
 def save_progress(lab_id, stage):
     """Remember which stage the current user reached in this lab."""
-    PROGRESS[(CURRENT_USER["id"], lab_id)] = {
+    PROGRESS[(CURRENT_USER_ID, lab_id)] = {
         "stage": stage,
         # Full precision so two saves in the same second still sort in order (see resume_lab_id)
         "updated_at": datetime.now().isoformat(timespec="microseconds"),
@@ -225,7 +225,7 @@ def save_progress(lab_id, stage):
 
 def clear_progress(lab_id):
     """Forget the current user's place in this lab (they finished it)."""
-    PROGRESS.pop((CURRENT_USER["id"], lab_id), None)
+    PROGRESS.pop((CURRENT_USER_ID, lab_id), None)
 
 
 def reset_all():
@@ -241,17 +241,18 @@ def reset_all():
         lab["status"] = "new"
         lab.pop("completed", None)
         lab.pop("time_left", None)
-    CURRENT_USER["xp"] = 0
-    CURRENT_USER["streak_weeks"] = 0
+    connection = db.get_db()
+    connection.execute("UPDATE users SET xp = 0, streak_weeks = 0 WHERE id = ?", (CURRENT_USER_ID,))
+    connection.commit()
 
 
 def save_attempt(lab_id, try_number, choice, seconds, hints_used):
-    """Record one try and return it. Flask decides if the choice was safe, not the browser."""
+    """Record one try and return it. Flask decides if the choice was safe, not the brower."""
     lab = get_lab(lab_id)
     picked = next(c for c in choices_for_try(lab, try_number) if c["key"] == choice)
     record = {
         "lab_id": lab_id,
-        "user_id": CURRENT_USER["id"],
+        "user_id": CURRENT_USER_ID,
         "try_number": try_number,
         "choice": choice,
         "safe": picked["safe"],

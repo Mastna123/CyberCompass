@@ -113,8 +113,8 @@ class LabContentTest(DatabaseTest):
 
 class RolesTest(DatabaseTest):
     def test_current_user_has_valid_role_and_group(self):
-        self.assertIn(data.CURRENT_USER["role"], data.PERMISSION_ROLES)
-        self.assertIn(data.CURRENT_USER["role_group"], data.ROLE_GROUPS)
+        self.assertIn(data.get_current_user()["role"], data.PERMISSION_ROLES)
+        self.assertIn(data.get_current_user()["role_group"], data.ROLE_GROUPS)
 
     def test_is_admin(self):
         self.assertTrue(data.is_admin({"role": "admin"}))
@@ -122,8 +122,8 @@ class RolesTest(DatabaseTest):
 
     def test_home_shows_role_and_group(self):
         page = app.test_client().get("/").get_data(as_text=True)
-        self.assertIn(data.PERMISSION_ROLES[data.CURRENT_USER["role"]], page)
-        self.assertIn(data.CURRENT_USER["role_group"], page)
+        self.assertIn(data.PERMISSION_ROLES[data.get_current_user()["role"]], page)
+        self.assertIn(data.get_current_user()["role_group"], page)
 
     def test_no_dashes_in_learner_text(self):
         """Team writing rule: no em or en dashes in anything learners read."""
@@ -201,7 +201,7 @@ class ResumeTest(CleanStateTest):
         self.save_stage("control", lab_id=second["id"])
         self.save_stage("decide", lab_id=first["id"])
         self.assertEqual(data.resume_lab_id(), first["id"])
-        data.PROGRESS[(data.CURRENT_USER["id"], second["id"])]["updated_at"] = "9999-01-01T00:00:00"
+        data.PROGRESS[(data.CURRENT_USER_ID, second["id"])]["updated_at"] = "9999-01-01T00:00:00"
         self.assertEqual(data.resume_lab_id(), second["id"])
         self.assertIn("Step 3 of 4", self.client.get("/").get_data(as_text=True))
 
@@ -375,7 +375,6 @@ class DevResetTest(CleanStateTest):
     def setUp(self):
         super().setUp()
         self.saved_labs = copy.deepcopy(data.LABS)
-        self.saved_user = dict(data.CURRENT_USER)
         self.saved_debug = app.debug
         # Some progress to clear
         self.client.post(f"/api/labs/{self.lab_id}/attempts", json={"choice": "A", "try_number": 1})
@@ -384,8 +383,6 @@ class DevResetTest(CleanStateTest):
     def tearDown(self):
         app.debug = self.saved_debug
         data.LABS[:] = self.saved_labs
-        data.CURRENT_USER.clear()
-        data.CURRENT_USER.update(self.saved_user)
         super().tearDown()
 
     def test_off_without_debug(self):
@@ -405,7 +402,7 @@ class DevResetTest(CleanStateTest):
         self.assertEqual(data.PROGRESS, {})
         self.assertEqual(len(data.LABS), lab_count)
         self.assertTrue(all(lab["status"] == "new" for lab in data.LABS))
-        self.assertEqual(data.CURRENT_USER["xp"], 0)
+        self.assertEqual(data.get_current_user()["xp"], 0)
         self.assertEqual(data.get_lab(self.lab_id)["stage"], "learn")
         # Every page still works from a clean start, and the button is only on the dashboard
         home = self.client.get("/")

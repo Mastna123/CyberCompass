@@ -25,9 +25,10 @@ def init_db_command(reset):
 @app.context_processor
 def inject_globals():
     """Values every template can use without passing them each time."""
+    user = data.get_current_user()
     return {
-        "user": data.CURRENT_USER,
-        "role_label": data.PERMISSION_ROLES[data.CURRENT_USER["role"]],   # "Learner" or "Learning administrator"
+        "user": user,
+        "role_label": data.PERMISSION_ROLES[user["role"]],   # "Learner" or "Learning administrator"
         "get_track": data.get_track,
         "status_labels": data.STATUS_LABELS,
     }
