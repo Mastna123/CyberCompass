@@ -56,8 +56,8 @@ def is_admin(user):
 
 def get_tracks():
     """All five tracks, in theme order (track 1 first)."""
-    row = db.get_db().execute("SELECT id, name, icon, n FROM tracks ORDER BY n").fetchall()
-    return [dict(row) for row in row]
+    rows = db.get_db().execute("SELECT id, name, icon, n FROM tracks ORDER BY n").fetchall()
+    return [dict(row) for row in rows]
 
 
 def get_track(track_id):

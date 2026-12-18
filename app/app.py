@@ -39,8 +39,9 @@ def home():
     """Dashboard: what the learner should do next and how they're doing."""
     resume_id = data.resume_lab_id()                      # most recently worked on, not finished
     in_progress_lab = data.get_lab(resume_id) if resume_id else None
-    assigned_labs = [lab for lab in data.LABS if lab["assigned"] and lab["status"] != "done"]
-    finished_labs = [lab for lab in data.LABS if lab["status"] == "done"]
+    labs = data.get_labs()
+    assigned_labs = [lab for lab in labs if lab["assigned"] and lab["status"] != "done"]
+    finished_labs = [lab for lab in labs if lab["status"] == "done"]
 
     return render_template(
         "home.html",
@@ -50,8 +51,8 @@ def home():
         next_due=assigned_labs[0] if assigned_labs else None,
         assigned_labs=assigned_labs,                      # full list, including next_due
         done_count=len(finished_labs),
-        total_count=len(data.LABS),
-        done_percent=round(len(finished_labs) / len(data.LABS) * 100),
+        total_count=len(labs),
+        done_percent=round(len(finished_labs) / len(labs) * 100),
         recent_results=finished_labs[:2],
         tracks=data.track_progress(),
         closest_track=data.closest_track(),
@@ -66,7 +67,8 @@ def library():
     selected_track = request.args.get("track")     # e.g. /labs?track=social
     selected_status = request.args.get("status")   # e.g. /labs?status=done
 
-    labs = data.LABS
+    all_labs = data.get_labs()
+    labs = all_labs
     if selected_track:
         labs = [lab for lab in labs if lab["track"] == selected_track]
     if selected_status:
@@ -82,7 +84,7 @@ def library():
         selected_status=selected_status,
         # A real track with no labs yet (like Emerging risk) gets a "coming soon" message
         track_coming_soon=bool(selected_track) and data.get_track(selected_track) is not None
-            and not any(lab["track"] == selected_track for lab in data.LABS),
+            and not any(lab["track"] == selected_track for lab in all_labs),
     )
 
 

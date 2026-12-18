@@ -44,7 +44,7 @@ class LabPagesTest(DatabaseTest):
     def test_home_lists_every_assigned_lab(self):
         """Assigned to you shows all assigned labs, including the one in Next due."""
         page = self.client.get("/").get_data(as_text=True)
-        assigned = [lab for lab in data.LABS if lab["assigned"] and lab["status"] != "done"]
+        assigned = [lab for lab in data.get_labs() if lab["assigned"] and lab["status"] != "done"]
         self.assertTrue(assigned, "demo data should have at least one assigned lab")
         # The first one shows in Next due and in the list, so it appears at least twice
         self.assertGreaterEqual(page.count(assigned[0]["title"]), 2)
@@ -53,17 +53,17 @@ class LabPagesTest(DatabaseTest):
 
     def test_library_shows_every_lab(self):
         page = self.client.get("/labs").get_data(as_text=True)
-        self.assertIn(f"{len(data.LABS)} labs", page)
+        self.assertIn(f"{len(data.get_labs())} labs", page)
 
     def test_every_lab_overview_and_player_load(self):
-        for lab in data.LABS:
+        for lab in data.get_labs():
             with self.subTest(lab=lab["title"]):
                 self.assertEqual(self.client.get(f"/labs/{lab['id']}").status_code, 200)
                 self.assertEqual(self.client.get(f"/labs/{lab['id']}/play").status_code, 200)
 
     def test_empty_track_says_coming_soon(self):
         """A track with no labs yet shows "Coming soon" instead of 0/0."""
-        empty = [t for t in data.get_tracks() if not any(lab["track"] == t["id"] for lab in data.LABS)]
+        empty = [t for t in data.get_tracks() if not any(lab["track"] == t["id"] for lab in data.get_labs())]
         if not empty:
             self.skipTest("every track has labs now")
         home = self.client.get("/").get_data(as_text=True)
@@ -85,12 +85,12 @@ class LabPagesTest(DatabaseTest):
 class LabContentTest(DatabaseTest):
     def test_content_ids_match_labs(self):
         """Every content block belongs to a real lab, so none is silently ignored."""
-        lab_ids = {lab["id"] for lab in data.LABS}
+        lab_ids = {lab["id"] for lab in data.get_labs()}
         self.assertEqual(set(lab_content.LAB_CONTENT) - lab_ids, set())
 
     def test_exactly_one_safe_choice(self):
         """Checks both tries: the main choices and any lab's own retry_choices."""
-        for lab in data.LABS:
+        for lab in data.get_labs():
             full_lab = data.get_lab(lab["id"])
             for try_number in (1, 2):
                 with self.subTest(lab=lab["title"], try_number=try_number):
@@ -101,7 +101,7 @@ class LabContentTest(DatabaseTest):
 
     def test_every_lab_has_role_groups(self):
         allowed = {"Everyone", *data.ROLE_GROUPS}
-        for lab in data.LABS:
+        for lab in data.get_labs():
             with self.subTest(lab=lab["title"]):
                 self.assertTrue(lab.get("role_groups"))
                 self.assertLessEqual(set(lab["role_groups"]), allowed)
@@ -143,7 +143,7 @@ class CleanStateTest(DatabaseTest):
         self.saved_attempts = list(data.ATTEMPTS)
         data.PROGRESS.clear()
         data.ATTEMPTS.clear()
-        self.lab_id = data.LABS[0]["id"]
+        self.lab_id = data.get_labs()[0]["id"]
 
     def tearDown(self):
         data.PROGRESS.clear()
@@ -191,12 +191,12 @@ class ResumeTest(CleanStateTest):
 
     def test_resume_card_without_time_left_has_no_stray_dot(self):
         """Labs other than the demo have no time_left, so the line must end at "of 4"."""
-        lab = next(l for l in data.LABS if not l.get("time_left"))
+        lab = next(l for l in data.get_labs() if not l.get("time_left"))
         self.save_stage("control", lab_id=lab["id"])
         self.assertIn("Step 3 of 4</div>", self.client.get("/").get_data(as_text=True))
 
     def test_home_resumes_most_recent_lab(self):
-        first, second = data.LABS[0], data.LABS[1]
+        first, second = data.get_labs()[0], data.get_labs()[1]
         self.save_stage("control", lab_id=second["id"])
         self.save_stage("decide", lab_id=first["id"])
         self.assertEqual(data.resume_lab_id(), first["id"])
@@ -271,7 +271,7 @@ class ResultTest(CleanStateTest):
 
     def test_falls_back_to_general_message(self):
         """A lab without per-choice results still gets the general safe or unsafe text."""
-        lab = data.get_lab(data.LABS[1]["id"])
+        lab = data.get_lab(data.get_labs()[1]["id"])
         unsafe = next(c for c in lab["choices"] if not c["safe"])
         self.assertNotIn("result", unsafe)
         r = self.client.post(f"/api/labs/{lab['id']}/attempts", json={"choice": unsafe["key"], "try_number": 1})
@@ -330,7 +330,7 @@ class FeedbackTest(CleanStateTest):
         self.assertIn("Resume lab", page)
 
     def test_overview_new_lab_starts_at_step_one(self):
-        lab = next(l for l in data.LABS if not data.has_progress(l["id"]))
+        lab = next(l for l in data.get_labs() if not data.has_progress(l["id"]))
         page = self.client.get(f"/labs/{lab['id']}").get_data(as_text=True)
         self.assertEqual(page.count('class="cc-step done"'), 0)
         self.assertIn("Start lab", page)
@@ -344,7 +344,7 @@ class AttemptApiTest(DatabaseTest):
         return self.client.post(f"/api/labs/{lab_id}/attempts", json=body)
 
     def test_flask_scores_each_choice(self):
-        for lab in data.LABS:
+        for lab in data.get_labs():
             for choice in data.get_lab(lab["id"])["choices"]:
                 with self.subTest(lab=lab["title"], choice=choice["key"]):
                     r = self.post(lab["id"], {"choice": choice["key"], "try_number": 1})
@@ -352,7 +352,7 @@ class AttemptApiTest(DatabaseTest):
                     self.assertEqual(r.get_json()["safe"], choice["safe"])
 
     def test_rejects_bad_input(self):
-        lab_id = data.LABS[0]["id"]
+        lab_id = data.get_labs()[0]["id"]
         self.assertEqual(self.post(lab_id, {"choice": "Z", "try_number": 1}).status_code, 400)
         self.assertEqual(self.post(lab_id, {"choice": "A", "try_number": 3}).status_code, 400)
         self.assertEqual(self.post(lab_id, {}).status_code, 400)
@@ -362,7 +362,7 @@ class AttemptApiTest(DatabaseTest):
         self.assertEqual(self.post(9999, {"choice": "A", "try_number": 1}).status_code, 404)
 
     def test_clamps_seconds_and_hints(self):
-        lab_id = data.LABS[0]["id"]
+        lab_id = data.get_labs()[0]["id"]
         r = self.post(lab_id, {"choice": "A", "try_number": 1, "seconds": "abc", "hints_used": 999})
         self.assertEqual(r.get_json()["seconds"], 0)
         self.assertEqual(r.get_json()["hints_used"], 50)
