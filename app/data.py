@@ -6,16 +6,8 @@ Keep the same keys and the templates won't need to change.
 import random
 from datetime import datetime
 
+import db
 import lab_content
-
-# The five tracks from the contract. "n" links each track to its colors in theme.css.
-TRACKS = [
-    {"id": "identity", "name": "Identity and access",       "icon": "bi-key",      "n": 1},
-    {"id": "data",     "name": "Data handling and sharing", "icon": "bi-folder",   "n": 2},
-    {"id": "network",  "name": "Network and device",        "icon": "bi-wifi",     "n": 3},
-    {"id": "social",   "name": "Social engineering",        "icon": "bi-envelope", "n": 4},
-    {"id": "emerging", "name": "Emerging risk",             "icon": "bi-stars",    "n": 5},
-]
 
 # One entry per lab: the 8 core labs from the lab catalog.
 # status can be "new", "in_progress", or "done".
@@ -71,12 +63,16 @@ def is_admin(user):
     return user["role"] == "admin"
 
 
+def get_tracks():
+    """All five tracks, in theme order (track 1 first)."""
+    rows = db.get_db().execute("SELECT id, name, icon, n FROM tracks ORDER BY n").fetchall()
+    return [dict(row) for row in rows]
+
+
 def get_track(track_id):
-    """Find one track by its id."""
-    for track in TRACKS:
-        if track["id"] == track_id:
-            return track
-    return None
+    """One track by id, or None if it doesn't exist."""
+    row = db.get_db().execute("SELECT id, name, icon, n FROM tracks WHERE id = ?", (track_id,)).fetchone()
+    return dict(row) if row else None
 
 
 def get_lab(lab_id):
@@ -97,7 +93,7 @@ def get_lab(lab_id):
 def track_progress():
     """For each track: how many labs are done, the total, and the percent done."""
     rows = []
-    for track in TRACKS:
+    for track in get_tracks():
         track_labs = [lab for lab in LABS if lab["track"] == track["id"]]
         done = len([lab for lab in track_labs if lab["status"] == "done"])
         total = len(track_labs)

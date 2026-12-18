@@ -64,7 +64,7 @@ class LabPagesTest(DatabaseTest):
 
     def test_empty_track_says_coming_soon(self):
         """A track with no labs yet shows "Coming soon" instead of 0/0."""
-        empty = [t for t in data.TRACKS if not any(lab["track"] == t["id"] for lab in data.LABS)]
+        empty = [t for t in data.get_tracks() if not any(lab["track"] == t["id"] for lab in data.LABS)]
         if not empty:
             self.skipTest("every track has labs now")
         home = self.client.get("/").get_data(as_text=True)

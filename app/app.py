@@ -76,7 +76,7 @@ def library():
         "labs.html",
         active="labs",
         labs=labs,
-        tracks=data.TRACKS,
+        tracks=data.get_tracks(),
         selected_track=selected_track,
         selected_status=selected_status,
         # A real track with no labs yet (like Emerging risk) gets a "coming soon" message
