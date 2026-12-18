@@ -74,6 +74,62 @@ def get_current_user():
     ).fetchone()
     return dict(row) if row else None
 
+def short_date(text):
+    """'2026-12-17' or '2026-12-17T21:18:18' -> 'Dec 17'."""
+    day = datetime.fromisoformat(text)
+    return f"{day:%b} {day.day}"
+
+
+def get_labs():
+    """Every lab, with who it's for and the current user's assignment and status. In id order."""
+    connection = db.get_db()
+    rows = connection.execute(
+        """
+        SELECT labs.id, labs.title, labs.track_id AS track, labs.minutes, labs.xp,
+            assignments.lab_id IS NOT NULL AS assigned,
+            assignments.due,
+            (SELECT MIN(saved_at) FROM attempts
+                WHERE attempts.lab_id = labs.id AND attempts.user_id = ? AND attempts.try_number = 2) AS finished_at,
+            EXISTS (SELECT 1 FROM progress
+                WHERE progress.lab_id = labs.id AND progress.user_id = ?) AS started
+        FROM labs
+        LEFT JOIN assignments ON assignments.lab_id = labs.id AND assignments.user_id = ?
+        ORDER BY labs.id
+        """,
+        (CURRENT_USER_ID, CURRENT_USER_ID, CURRENT_USER_ID),
+    ).fetchall()
+    role_rows = connection.execute(
+        """
+        SELECT lab_id, role_group FROM lab_role_groups
+        ORDER BY lab_id, role_group
+        """
+    ).fetchall()
+    # Get the role groups for each lab
+    groups = {}
+    for r in role_rows:
+        groups.setdefault(r["lab_id"], []).append(r["role_group"])
+
+    labs = []
+    for row in rows:
+        lab = dict(row)                      # an editable copy: database rows are read-only
+        lab["role_groups"] = groups.get(lab["id"], [])
+        lab["assigned"] = bool(lab["assigned"])
+        if lab["due"]:
+            lab["due"] = short_date(lab["due"])
+        else:
+            del lab["due"]                   # only assigned labs have a due date, like the old LABS
+        if lab["finished_at"]:
+            lab["status"] = "done"
+            lab["completed"] = short_date(lab["finished_at"])
+        elif lab["started"]:
+            lab["status"] = "in_progress"
+            # TODO(Isabella): optional add-on: estimate time left from the current step and the lab's minutes
+        else:
+            lab["status"] = "new"
+        del lab["finished_at"], lab["started"]   # only needed to work out status
+        labs.append(lab)
+    return labs
+
 
 def get_lab(lab_id):
     """Find one lab by id and combine it with its content from lab_content.py.
@@ -81,7 +137,7 @@ def get_lab(lab_id):
     Order matters: placeholder text first, then the lab's real content,
     then the lab's data (id, track, status...). Later ones win.
     """
-    for lab in LABS:
+    for lab in get_labs():
         if lab["id"] == lab_id:
             content = lab_content.LAB_CONTENT.get(lab_id, {})
             stage = get_progress_stage(lab_id)
@@ -92,14 +148,15 @@ def get_lab(lab_id):
 
 def track_progress():
     """For each track: how many labs are done, the total, and the percent done."""
-    row = []
+    labs = get_labs()
+    rows = []
     for track in get_tracks():
-        track_labs = [lab for lab in LABS if lab["track"] == track["id"]]
+        track_labs = [lab for lab in labs if lab["track"] == track["id"]]
         done = len([lab for lab in track_labs if lab["status"] == "done"])
         total = len(track_labs)
         percent = round(done / total * 100) if total else 0
-        row.append({**track, "done": done, "total": total, "percent": percent})
-    return row
+        rows.append({**track, "done": done, "total": total, "percent": percent})
+    return rows
 
 
 def choices_for_try(lab, try_number):
