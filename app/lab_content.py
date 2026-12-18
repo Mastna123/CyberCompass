@@ -67,7 +67,7 @@ PLACEHOLDER = {
 }
 
 # ---------------------------------------------------------------------------
-# Content for each lab. The number is the lab's id (see LABS in data.py).
+# Content for each lab. The number is the lab's id (see the labs table in seed.sql).
 # Situation, prompt, and choices come from the lab catalog (Encounter / Unsafe / Safe).
 # Everything in [square brackets] is still a placeholder.
 # TODO(Justin): fill in the bracketed text for each lab.
